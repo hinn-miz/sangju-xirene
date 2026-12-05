@@ -92,6 +92,23 @@
       }
     }
   </style>
+  <!-- Meta Pixel Code (상주자이르네: 1586863759875067) -->
+  <script>
+  !function(f,b,e,v,n,t,s)
+  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+  n.queue=[];t=b.createElement(e);t.async=!0;
+  t.src=v;s=b.getElementsByTagName(e)[0];
+  s.parentNode.insertBefore(t,s)}(window, document,'script',
+  'https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', '1586863759875067');
+  fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none"
+  src="https://www.facebook.com/tr?id=1586863759875067&ev=PageView&noscript=1"
+  /></noscript>
+  <!-- End Meta Pixel Code -->
 </head>
 <body class="antialiased selection:bg-gold-500/20 selection:text-forest-900">
 
@@ -1063,6 +1080,52 @@
       window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
     }
 
+    function getCookieValue(name) {
+      try {
+        const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+        return match ? decodeURIComponent(match[2]) : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function makeEventId(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    }
+
+    function sendMetaDualEvent(eventName, payload, isLiveHost) {
+      const eventId = makeEventId(eventName.toLowerCase());
+      if (typeof window.fbq === 'function') {
+        try {
+          window.fbq('track', eventName, {
+            content_name: payload.interestType || payload.contentName || '상주자이르네',
+            content_category: payload.consultMode || '분양상담'
+          }, { eventID: eventId });
+        } catch {}
+      }
+
+      if (isLiveHost) {
+        try {
+          fetch('/.netlify/functions/meta-capi', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({
+              event_name: eventName,
+              event_id: eventId,
+              event_source_url: window.location.href,
+              fbp: getCookieValue('_fbp'),
+              fbc: getCookieValue('_fbc'),
+              name: payload.name || '',
+              phone: payload.phone || '',
+              interestType: payload.interestType || '',
+              consultMode: payload.consultMode || ''
+            })
+          }).catch(() => {});
+        } catch {}
+      }
+    }
+
     async function handleFormSubmit(e, formEl, getSummary) {
       e.preventDefault();
       const formData = new FormData(formEl);
@@ -1096,6 +1159,13 @@
           return;
         }
       }
+
+      sendMetaDualEvent('Lead', {
+        name,
+        phone,
+        interestType: (formData.get('interestType') || '상담 후 결정').toString(),
+        consultMode: (formData.get('consultMode') || 'VIP 방문예약').toString()
+      }, isLiveHost);
 
       document.getElementById('successSummary').innerHTML =
         `<strong>${name}</strong>님 (${phone})<br />신청 항목: <strong>${getSummary(formData)}</strong>`;
@@ -1223,6 +1293,16 @@
       document.getElementById('openPlanZoomBtn').addEventListener('click', openPlanLightbox);
       document.getElementById('closePlanLightboxBtn').addEventListener('click', () => {
         document.getElementById('planLightbox').classList.add('hidden');
+      });
+
+      // Track phone clicks via Meta Pixel + CAPI Contact event
+      const isLiveNow = window.location.protocol === 'https:'
+        && !window.location.hostname.includes('googleusercontent')
+        && !window.location.hostname.includes('localhost');
+      document.querySelectorAll('a[href^="tel:"]').forEach(link => {
+        link.addEventListener('click', () => {
+          sendMetaDualEvent('Contact', { contentName: '1666-6093 전화상담', consultMode: '전화문의' }, isLiveNow);
+        });
       });
 
       // Success modal close
